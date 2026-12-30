@@ -3,11 +3,13 @@
   const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
   const coordinates = document.getElementById("coordinates"), hint = document.getElementById("centerMessage");
   const world = { width: 2400, height: 1800 };
-  const cell = { x: 1200, y: 900, vx: 0, vy: 0, ax: 0, ay: 0, radius: 22, mass: 3, maxSpeed: 245, drag: 5.5, restitution: 0.18 };
+  const cell = { x: 1200, y: 900, vx: 0, vy: 0, ax: 0, ay: 0, radius: 32,
+    maskWidth: 64, maskHeight: 64, mask: null, mass: 3, maxSpeed: 245, drag: 5.5, restitution: 0.18 };
   const cellImage = new Image();
+  cellImage.onload = () => { cell.mask = MitosisGeneration.alphaMask(cellImage, 64, 64); };
   cellImage.src = "assets/images/cells/emptyDEFCell.png";
   const environment = MitosisGeneration.create(world);
-  const physics = MitosisPhysics.create(world, { acceleration: 1500, linearDrag: 9, restitution: 0.3, boundaryRestitution: 0.22, solverIterations: 2 });
+  const physics = MitosisPhysics.create(world, { acceleration: 1500, linearDrag: 9, restitution: 0.3, boundaryRestitution: 0.22, solverIterations: 3 });
   const bodies = [cell, ...environment.nutrients, ...environment.particles];
   const keys = new Set();
   let width = 0, height = 0, lastTime = 0;
@@ -44,7 +46,6 @@
     for (let x = offsetX; x < width; x += grid) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
     for (let y = offsetY; y < height; y += grid) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
     ctx.stroke();
-
     for (const particle of environment.particles) {
       const x = particle.x - cameraX, y = particle.y - cameraY;
       if (x < -4 || y < -4 || x > width + 4 || y > height + 4) continue;
