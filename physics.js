@@ -1,22 +1,419 @@
 (() => {
-"use strict";
-const DEFAULTS={acceleration:1500,linearDrag:9,boundaryRestitution:.22,solverIterations:3};
-function create(world,options={}){
- const cfg={...DEFAULTS,...options};
- const box=b=>{const w=b.maskWidth||(b.radius||0)*2,h=b.maskHeight||(b.radius||0)*2;return{l:b.x-w/2,r:b.x+w/2,t:b.y-h/2,b:b.y+h/2,w,h};};
- function maskAt(b,x,y){if(!b.mask)return false;const q=box(b);if(x<q.l||x>=q.r||y<q.t||y>=q.b)return false;const mx=Math.floor((x-q.l)/q.w*b.mask.width),my=Math.floor((y-q.t)/q.h*b.mask.height);return !!b.mask.data[my*b.mask.width+mx];}
- function integrate(b,dt){if(b.static)return;b.vx=(b.vx||0)+(b.ax||0)*dt;b.vy=(b.vy||0)+(b.ay||0)*dt;const drag=Math.exp(-(b.drag??cfg.linearDrag)*dt);b.vx*=drag;b.vy*=drag;const s=Math.hypot(b.vx,b.vy),max=b.maxSpeed??Infinity;if(s>max){b.vx=b.vx/s*max;b.vy=b.vy/s*max;}b.x+=b.vx*dt;b.y+=b.vy*dt;b.ax=0;b.ay=0;}
- function bounds(b){if(b.static||b.boundary===false)return;const q=box(b);if(q.l<0){b.x-=q.l;if(b.vx<0)b.vx=-b.vx*cfg.boundaryRestitution;}if(q.r>world.width){b.x-=q.r-world.width;if(b.vx>0)b.vx=-b.vx*cfg.boundaryRestitution;}if(q.t<0){b.y-=q.t;if(b.vy<0)b.vy=-b.vy*cfg.boundaryRestitution;}if(q.b>world.height){b.y-=q.b-world.height;if(b.vy>0)b.vy=-b.vy*cfg.boundaryRestitution;}}
- function overlap(a,b){const A=box(a),B=box(b),l=Math.max(A.l,B.l),r=Math.min(A.r,B.r),t=Math.max(A.t,B.t),bt=Math.min(A.b,B.b);if(l>=r||t>=bt)return false;if(!a.mask||!b.mask){const dx=b.x-a.x,dy=b.y-a.y,rr=(a.radius||0)+(b.radius||0);return dx*dx+dy*dy<rr*rr;}for(let y=t;y<bt;y+=2)for(let x=l;x<r;x+=2)if(maskAt(a,x,y)&&maskAt(b,x,y))return true;return false;}
- function pair(a,b){if(a.collision===false||b.collision===false||!overlap(a,b))return;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d,ia=a.static?0:1/Math.max(a.mass||1,.0001),ib=b.static?0:1/Math.max(b.mass||1,.0001),sum=ia+ib;if(!sum)return;const correction=1.5;if(!a.static){a.x-=nx*correction*ia/sum;a.y-=ny*correction*ia/sum;}if(!b.static){b.x+=nx*correction*ib/sum;b.y+=ny*correction*ib/sum;}const v=((b.vx||0)-(a.vx||0))*nx+((b.vy||0)-(a.vy||0))*ny;if(v<0){const j=-1.3*v/sum;if(!a.static){a.vx-=j*ia*nx;a.vy-=j*ia*ny;}if(!b.static){b.vx+=j*ib*nx;b.vy+=j*ib*ny;}}}
- function createSoftBody(body,o={}){const count=o.nodes||40,radius=o.radius||body.radius||32,nodes=Array.from({length:count},(_,i)=>{const angle=i/count*Math.PI*2;return{angle,restX:Math.cos(angle)*radius,restY:Math.sin(angle)*radius,x:body.x+Math.cos(angle)*radius,y:body.y+Math.sin(angle)*radius,vx:0,vy:0};});return{body,nodes,radius,stiffness:o.stiffness??.2,shapeStrength:o.shapeStrength??.075,pressure:o.pressure??.11,damping:o.damping??.88};}
- function collideNode(node,obstacle){if(!maskAt(obstacle,node.x,node.y))return;let dx=node.x-obstacle.x,dy=node.y-obstacle.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d;for(let k=0;k<16&&maskAt(obstacle,node.x,node.y);k++){node.x+=nx*1.5;node.y+=ny*1.5;}const inward=node.vx*nx+node.vy*ny;if(inward<0){node.vx-=inward*nx*1.2;node.vy-=inward*ny*1.2;}}
- function softStep(s,dt,obstacles){const body=s.body,n=s.nodes,damp=Math.pow(s.damping,dt*60);for(const p of n){const dx=body.x+p.restX-p.x,dy=body.y+p.restY-p.y;p.vx=(p.vx+dx*s.shapeStrength*60*dt)*damp;p.vy=(p.vy+dy*s.shapeStrength*60*dt)*damp;p.x+=(body.vx+p.vx)*dt;p.y+=(body.vy+p.vy)*dt;}
- for(let k=0;k<2;k++)for(let i=0;i<n.length;i++){const a=n[i],b=n[(i+1)%n.length],rest=2*s.radius*Math.sin(Math.PI/n.length),dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.001,c=(d-rest)/d*s.stiffness*.5;a.x+=dx*c;a.y+=dy*c;b.x-=dx*c;b.y-=dy*c;}
- for(const p of n){let dx=p.x-body.x,dy=p.y-body.y,d=Math.hypot(dx,dy)||1,c=(s.radius-d)*s.pressure;p.x+=dx/d*c;p.y+=dy/d*c;for(const obstacle of obstacles)if(obstacle.collision!==false)collideNode(p,obstacle);p.x=Math.max(1,Math.min(world.width-1,p.x));p.y=Math.max(1,Math.min(world.height-1,p.y));}}
- function step(bodies,dt,soft=null){if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(dt,1/30);for(const b of bodies)integrate(b,dt);for(const b of bodies)bounds(b);for(let k=0;k<cfg.solverIterations;k++){for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++)pair(bodies[i],bodies[j]);for(const b of bodies)bounds(b);}if(soft)softStep(soft,dt,bodies);}
- function drive(body,x,y){const d=Math.hypot(x,y);body.ax=d?x/d*cfg.acceleration:0;body.ay=d?y/d*cfg.acceleration:0;}
- return{step,drive,createSoftBody,maskAt};
-}
-window.MitosisPhysics={create};
+  "use strict";
+
+  const DEFAULT_SETTINGS = {
+    acceleration: 1500,
+    linearDrag: 9,
+    boundaryRestitution: 0.22,
+    solverIterations: 3
+  };
+
+  function create(world, options = {}) {
+    const settings = { ...DEFAULT_SETTINGS, ...options };
+
+    // Return the axis-aligned bounds of a body or sprite.
+    function getBodyBounds(body) {
+      const width = body.maskWidth || (body.radius || 0) * 2;
+      const height = body.maskHeight || (body.radius || 0) * 2;
+
+      return {
+        left: body.x - width / 2,
+        right: body.x + width / 2,
+        top: body.y - height / 2,
+        bottom: body.y + height / 2,
+        width,
+        height
+      };
+    }
+
+    // Check whether a world-space point is inside a body's alpha mask.
+    function isPointInsideMask(body, x, y) {
+      if (!body.mask) return false;
+
+      const bounds = getBodyBounds(body);
+
+      if (
+        x < bounds.left ||
+        x >= bounds.right ||
+        y < bounds.top ||
+        y >= bounds.bottom
+      ) {
+        return false;
+      }
+
+      const maskX = Math.floor(
+        ((x - bounds.left) / bounds.width) * body.mask.width
+      );
+      const maskY = Math.floor(
+        ((y - bounds.top) / bounds.height) * body.mask.height
+      );
+
+      return Boolean(
+        body.mask.data[maskY * body.mask.width + maskX]
+      );
+    }
+
+    // Apply acceleration, drag, speed limits, and position integration.
+    function integrateBody(body, deltaTime) {
+      if (body.static) return;
+
+      body.vx = (body.vx || 0) + (body.ax || 0) * deltaTime;
+      body.vy = (body.vy || 0) + (body.ay || 0) * deltaTime;
+
+      const drag = Math.exp(
+        -(body.drag ?? settings.linearDrag) * deltaTime
+      );
+
+      body.vx *= drag;
+      body.vy *= drag;
+
+      const speed = Math.hypot(body.vx, body.vy);
+      const maximumSpeed = body.maxSpeed ?? Infinity;
+
+      if (speed > maximumSpeed) {
+        body.vx = (body.vx / speed) * maximumSpeed;
+        body.vy = (body.vy / speed) * maximumSpeed;
+      }
+
+      body.x += body.vx * deltaTime;
+      body.y += body.vy * deltaTime;
+
+      // Acceleration is supplied again on the next simulation step.
+      body.ax = 0;
+      body.ay = 0;
+    }
+
+    // Keep a body inside the simulation world's rectangular boundaries.
+    function resolveWorldBoundaries(body) {
+      if (body.static || body.boundary === false) return;
+
+      const bounds = getBodyBounds(body);
+      const bounce = settings.boundaryRestitution;
+
+      if (bounds.left < 0) {
+        body.x -= bounds.left;
+        if (body.vx < 0) body.vx = -body.vx * bounce;
+      } else if (bounds.right > world.width) {
+        body.x -= bounds.right - world.width;
+        if (body.vx > 0) body.vx = -body.vx * bounce;
+      }
+
+      if (bounds.top < 0) {
+        body.y -= bounds.top;
+        if (body.vy < 0) body.vy = -body.vy * bounce;
+      } else if (bounds.bottom > world.height) {
+        body.y -= bounds.bottom - world.height;
+        if (body.vy > 0) body.vy = -body.vy * bounce;
+      }
+    }
+
+    // Test whether two bodies overlap, using their alpha masks when available.
+    function doMasksOverlap(firstBody, secondBody) {
+      const firstBounds = getBodyBounds(firstBody);
+      const secondBounds = getBodyBounds(secondBody);
+
+      const left = Math.max(firstBounds.left, secondBounds.left);
+      const right = Math.min(firstBounds.right, secondBounds.right);
+      const top = Math.max(firstBounds.top, secondBounds.top);
+      const bottom = Math.min(firstBounds.bottom, secondBounds.bottom);
+
+      if (left >= right || top >= bottom) return false;
+
+      // Bodies without masks use a circular fallback.
+      if (!firstBody.mask || !secondBody.mask) {
+        const dx = secondBody.x - firstBody.x;
+        const dy = secondBody.y - firstBody.y;
+        const combinedRadius =
+          (firstBody.radius || 0) + (secondBody.radius || 0);
+
+        return (
+          dx * dx + dy * dy <
+          combinedRadius * combinedRadius
+        );
+      }
+
+      // Sample the overlapping region against both alpha masks.
+      const sampleSpacing = 2;
+
+      for (let y = top; y < bottom; y += sampleSpacing) {
+        for (let x = left; x < right; x += sampleSpacing) {
+          if (
+            isPointInsideMask(firstBody, x, y) &&
+            isPointInsideMask(secondBody, x, y)
+          ) {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    }
+
+    // Resolve a collision between two ordinary rigid bodies.
+    function resolveRigidCollision(firstBody, secondBody) {
+      if (
+        firstBody.collision === false ||
+        secondBody.collision === false ||
+        !doMasksOverlap(firstBody, secondBody)
+      ) {
+        return;
+      }
+
+      const dx = secondBody.x - firstBody.x;
+      const dy = secondBody.y - firstBody.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      const normalX = dx / distance;
+      const normalY = dy / distance;
+
+      const firstInverseMass = firstBody.static
+        ? 0
+        : 1 / Math.max(firstBody.mass || 1, 0.0001);
+
+      const secondInverseMass = secondBody.static
+        ? 0
+        : 1 / Math.max(secondBody.mass || 1, 0.0001);
+
+      const inverseMassTotal = firstInverseMass + secondInverseMass;
+      if (inverseMassTotal === 0) return;
+
+      // Small positional correction prevents bodies remaining overlapped.
+      const separation = 1.5;
+
+      if (!firstBody.static) {
+        firstBody.x -=
+          normalX * separation * firstInverseMass / inverseMassTotal;
+        firstBody.y -=
+          normalY * separation * firstInverseMass / inverseMassTotal;
+      }
+
+      if (!secondBody.static) {
+        secondBody.x +=
+          normalX * separation * secondInverseMass / inverseMassTotal;
+        secondBody.y +=
+          normalY * separation * secondInverseMass / inverseMassTotal;
+      }
+
+      // Apply an impulse only when the bodies are moving toward each other.
+      const relativeVelocity =
+        (secondBody.vx - firstBody.vx) * normalX +
+        (secondBody.vy - firstBody.vy) * normalY;
+
+      if (relativeVelocity >= 0) return;
+
+      const impulse = (-1.3 * relativeVelocity) / inverseMassTotal;
+
+      if (!firstBody.static) {
+        firstBody.vx -= impulse * firstInverseMass * normalX;
+        firstBody.vy -= impulse * firstInverseMass * normalY;
+      }
+
+      if (!secondBody.static) {
+        secondBody.vx += impulse * secondInverseMass * normalX;
+        secondBody.vy += impulse * secondInverseMass * normalY;
+      }
+    }
+
+    // Create the deformable membrane used by the player cell.
+    function createSoftBody(body, options = {}) {
+      const nodeCount = options.nodes || 40;
+      const radius = options.radius || body.radius || 32;
+
+      const nodes = Array.from({ length: nodeCount }, (_, index) => {
+        const angle = (index / nodeCount) * Math.PI * 2;
+        const offsetX = Math.cos(angle) * radius;
+        const offsetY = Math.sin(angle) * radius;
+
+        return {
+          angle,
+          restX: offsetX,
+          restY: offsetY,
+          x: body.x + offsetX,
+          y: body.y + offsetY,
+          vx: 0,
+          vy: 0
+        };
+      });
+
+      return {
+        body,
+        nodes,
+        radius,
+        stiffness: options.stiffness ?? 0.2,
+        shapeStrength: options.shapeStrength ?? 0.075,
+        pressure: options.pressure ?? 0.11,
+        damping: options.damping ?? 0.88
+      };
+    }
+
+    // Push a membrane node out of an obstacle's occupied alpha-mask pixels.
+    function resolveMembraneNodeCollision(node, obstacle) {
+      if (!isPointInsideMask(obstacle, node.x, node.y)) return;
+
+      let dx = node.x - obstacle.x;
+      let dy = node.y - obstacle.y;
+      const distance = Math.hypot(dx, dy) || 1;
+
+      dx /= distance;
+      dy /= distance;
+
+      // Move outward until the node is no longer inside the obstacle mask.
+      const pushDistance = 1.5;
+      const maximumPushSteps = 16;
+
+      for (
+        let step = 0;
+        step < maximumPushSteps &&
+        isPointInsideMask(obstacle, node.x, node.y);
+        step++
+      ) {
+        node.x += dx * pushDistance;
+        node.y += dy * pushDistance;
+      }
+
+      // Remove velocity directed into the obstacle.
+      const inwardVelocity = node.vx * dx + node.vy * dy;
+
+      if (inwardVelocity < 0) {
+        node.vx -= inwardVelocity * dx * 1.2;
+        node.vy -= inwardVelocity * dy * 1.2;
+      }
+    }
+
+    // Advance the cell membrane and resolve its contacts with rigid bodies.
+    function stepSoftBody(softBody, deltaTime, obstacles) {
+      const body = softBody.body;
+      const nodes = softBody.nodes;
+      const damping = Math.pow(softBody.damping, deltaTime * 60);
+
+      // Shape-restoration forces pull each node toward its resting position.
+      for (const node of nodes) {
+        const targetX = body.x + node.restX;
+        const targetY = body.y + node.restY;
+        const offsetX = targetX - node.x;
+        const offsetY = targetY - node.y;
+
+        node.vx = (
+          node.vx +
+          offsetX * softBody.shapeStrength * 60 * deltaTime
+        ) * damping;
+
+        node.vy = (
+          node.vy +
+          offsetY * softBody.shapeStrength * 60 * deltaTime
+        ) * damping;
+
+        node.x += (body.vx + node.vx) * deltaTime;
+        node.y += (body.vy + node.vy) * deltaTime;
+      }
+
+      // Neighboring nodes are connected by elastic membrane springs.
+      const springIterations = 2;
+
+      for (let iteration = 0; iteration < springIterations; iteration++) {
+        for (let index = 0; index < nodes.length; index++) {
+          const firstNode = nodes[index];
+          const secondNode = nodes[(index + 1) % nodes.length];
+
+          const restingDistance =
+            2 * softBody.radius * Math.sin(Math.PI / nodes.length);
+
+          const dx = secondNode.x - firstNode.x;
+          const dy = secondNode.y - firstNode.y;
+          const distance = Math.hypot(dx, dy) || 0.001;
+
+          const stretch = (distance - restingDistance) / distance;
+          const correction = stretch * softBody.stiffness * 0.5;
+          const correctionX = dx * correction;
+          const correctionY = dy * correction;
+
+          firstNode.x += correctionX;
+          firstNode.y += correctionY;
+          secondNode.x -= correctionX;
+          secondNode.y -= correctionY;
+        }
+      }
+
+      // Approximate internal pressure restores the cell's resting radius.
+      for (const node of nodes) {
+        const dx = node.x - body.x;
+        const dy = node.y - body.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const pressureCorrection =
+          (softBody.radius - distance) * softBody.pressure;
+
+        node.x += (dx / distance) * pressureCorrection;
+        node.y += (dy / distance) * pressureCorrection;
+      }
+
+      // The cell is soft; all other simulated objects remain rigid.
+      for (const node of nodes) {
+        for (const obstacle of obstacles) {
+          if (obstacle.collision !== false) {
+            resolveMembraneNodeCollision(node, obstacle);
+          }
+        }
+
+        node.x = Math.max(1, Math.min(world.width - 1, node.x));
+        node.y = Math.max(1, Math.min(world.height - 1, node.y));
+      }
+    }
+
+    // Run one complete physics frame.
+    function step(bodies, deltaTime, softBody = null) {
+      if (!Number.isFinite(deltaTime) || deltaTime <= 0) return;
+
+      // Limit large frame gaps to keep the simulation stable.
+      deltaTime = Math.min(deltaTime, 1 / 30);
+
+      for (const body of bodies) {
+        integrateBody(body, deltaTime);
+      }
+
+      for (const body of bodies) {
+        resolveWorldBoundaries(body);
+      }
+
+      for (
+        let iteration = 0;
+        iteration < settings.solverIterations;
+        iteration++
+      ) {
+        for (let first = 0; first < bodies.length; first++) {
+          for (let second = first + 1; second < bodies.length; second++) {
+            resolveRigidCollision(bodies[first], bodies[second]);
+          }
+        }
+
+        for (const body of bodies) {
+          resolveWorldBoundaries(body);
+        }
+      }
+
+      if (softBody) {
+        stepSoftBody(softBody, deltaTime, bodies);
+      }
+    }
+
+    // Convert directional input into acceleration for a body.
+    function drive(body, directionX, directionY) {
+      const directionLength = Math.hypot(directionX, directionY);
+
+      body.ax = directionLength
+        ? (directionX / directionLength) * settings.acceleration
+        : 0;
+
+      body.ay = directionLength
+        ? (directionY / directionLength) * settings.acceleration
+        : 0;
+    }
+
+    return {
+      step,
+      drive,
+      createSoftBody,
+      isPointInsideMask
+    };
+  }
+
+  window.MitosisPhysics = { create };
 })();
