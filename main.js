@@ -51,6 +51,21 @@
     ...environment.particles
   ];
 
+  // Track collected quantities independently for each nutrient type.
+  const nutrientAmounts = {
+    glucose: 0,
+    fructose: 0,
+    aminoAcid: 0,
+    FattyAcid: 0,
+    oxygen: 0,
+    water: 0,
+    salt: 0,
+    vitamin: 0
+  };
+
+  // Keep the collection totals accessible to other game systems.
+  window.mitosisNutrientAmounts = nutrientAmounts;
+
   const pressedKeys = new Set();
 
   let canvasWidth = 0;
@@ -110,6 +125,24 @@
 
     physics.drive(cell, directionX, directionY);
     physics.step(rigidBodies, deltaTime, softCell);
+
+    // A nutrient is collected only after its entire visible mask is inside
+    // the cell's current deformed membrane.
+    for (let index = environment.nutrients.length - 1; index >= 0; index--) {
+      const nutrient = environment.nutrients[index];
+
+      if (!physics.isBodyFullyCoveredBySoftBody(nutrient, softCell)) {
+        continue;
+      }
+
+      nutrientAmounts[nutrient.type] += 1;
+      environment.nutrients.splice(index, 1);
+
+      const rigidBodyIndex = rigidBodies.indexOf(nutrient);
+      if (rigidBodyIndex !== -1) {
+        rigidBodies.splice(rigidBodyIndex, 1);
+      }
+    }
 
     coordinates.textContent =
       `X: ${Math.round(cell.x - 1200)} · Y: ${Math.round(cell.y - 900)}`;
