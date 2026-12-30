@@ -365,6 +365,13 @@
       // Limit large frame gaps to keep the simulation stable.
       deltaTime = Math.min(deltaTime, 1 / 30);
 
+      // The player cell is a soft body, so it is not stored in the
+      // ordinary rigid-body array. Integrate its center separately.
+      if (softBody && !bodies.includes(softBody.body)) {
+        integrateBody(softBody.body, deltaTime);
+        resolveWorldBoundaries(softBody.body);
+      }
+
       for (const body of bodies) {
         integrateBody(body, deltaTime);
       }
