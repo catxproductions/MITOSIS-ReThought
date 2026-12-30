@@ -1,17 +1,48 @@
-<!DOCTYPE HTML>
-<html>
-  <head>
-    <title>MITOSIS - ReThought</title>
-  </head>
-  <body>
-    <header class="header">
-      <h1>MITOSIS - ReThought</h1>
-    </header>
-    <main>
-      <h2>Epic new version of MITOSIS</h2>
-    </main>
-    <script>
-      //stuff
-    </script>
-  </body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071018">
+  <title>MITOSIS - ReThought</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <div><h1>MITOSIS <span>ReThought</span></h1><p>EARLY DEVELOPMENT BUILD</p></div>
+    </div>
+    <div class="status"><span class="status-dot"></span> CELL ONLINE</div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">THE BEGINNING OF LIFE</p>
+        <h2>Take control of your cell.</h2>
+        <p class="subheading">Move freely through the environment. This is the first playable foundation.</p>
+      </div>
+      <div class="objective"><span>OBJECTIVE</span><strong>Explore the environment</strong></div>
+    </section>
+
+    <section class="game-panel" aria-label="Cell movement game">
+      <canvas id="game" aria-label="Game area. Use WASD or arrow keys to move your cell."></canvas>
+      <div class="hud">
+        <div class="hud-label"><span class="live-dot"></span> LIVE SIMULATION</div>
+        <div class="coordinates" id="coordinates">X: 0 · Y: 0</div>
+      </div>
+      <div class="center-message" id="centerMessage">
+        <div class="keycap">W A S D</div>
+        <p>or arrow keys to move</p>
+      </div>
+    </section>
+    <footer class="controls">
+      <div class="control-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
+      <div class="control-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>ALTERNATIVE</span></div>
+      <p>MITOSIS-ReThought · 0.1.0 · Movement prototype</p>
+    </footer>
+  </main>
+  <script src="main.js"></script>
+</body>
 </html>
