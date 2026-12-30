@@ -7,7 +7,7 @@
     maskWidth: 64, maskHeight: 64, mask: null, mass: 3, maxSpeed: 245, drag: 5.5, restitution: 0.18 };
   const cellImage = new Image();
   cellImage.onload = () => { cell.mask = MitosisGeneration.alphaMask(cellImage, 64, 64); };
-  cellImage.src = "assets/images/cells/emptyDEFCell.png";
+  cellImage.src = "assets/images/cells/emptyDEFcell.png";
   const environment = MitosisGeneration.create(world);
   const physics = MitosisPhysics.create(world, { acceleration: 1500, linearDrag: 9, restitution: 0.3, boundaryRestitution: 0.22, solverIterations: 3 });
   const bodies = [cell, ...environment.nutrients, ...environment.particles];
