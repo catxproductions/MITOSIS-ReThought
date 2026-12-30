@@ -358,6 +358,58 @@
       }
     }
 
+    // Check whether every occupied pixel of a nutrient is inside the soft cell.
+    function isBodyFullyCoveredBySoftBody(body, softBody) {
+      if (!body.mask || !softBody || softBody.nodes.length < 3) {
+        return false;
+      }
+
+      const bounds = getBodyBounds(body);
+      const mask = body.mask;
+      const nodes = softBody.nodes;
+
+      // A point-in-polygon test uses the current deformed cell membrane.
+      function isPointInsideCell(pointX, pointY) {
+        let inside = false;
+
+        for (let current = 0, previous = nodes.length - 1;
+          current < nodes.length;
+          previous = current++) {
+          const currentNode = nodes[current];
+          const previousNode = nodes[previous];
+          const crossesPoint =
+            (currentNode.y > pointY) !== (previousNode.y > pointY);
+
+          if (!crossesPoint) continue;
+
+          const intersectionX =
+            (previousNode.x - currentNode.x) *
+            (pointY - currentNode.y) /
+            (previousNode.y - currentNode.y) + currentNode.x;
+
+          if (pointX < intersectionX) inside = !inside;
+        }
+
+        return inside;
+      }
+
+      // Every opaque pixel must be covered; transparent corners do not count.
+      for (let maskY = 0; maskY < mask.height; maskY++) {
+        for (let maskX = 0; maskX < mask.width; maskX++) {
+          if (!mask.data[maskY * mask.width + maskX]) continue;
+
+          const worldX = bounds.left +
+            ((maskX + 0.5) / mask.width) * bounds.width;
+          const worldY = bounds.top +
+            ((maskY + 0.5) / mask.height) * bounds.height;
+
+          if (!isPointInsideCell(worldX, worldY)) return false;
+        }
+      }
+
+      return true;
+    }
+
     // Run one complete physics frame.
     function step(bodies, deltaTime, softBody = null) {
       if (!Number.isFinite(deltaTime) || deltaTime <= 0) return;
@@ -418,7 +470,8 @@
       step,
       drive,
       createSoftBody,
-      isPointInsideMask
+      isPointInsideMask,
+      isBodyFullyCoveredBySoftBody
     };
   }
 
